@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ultimate Home Tracker (Notion‑like)</title>
+  <!-- Tailwind via CDN for quick embed/hosting -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="icon" href="data:," />
+  <style>
+    /* basic table scrolling */
+    .table-wrap{overflow:auto}
+    .badge{border-radius:9999px;padding:.15rem .5rem;font-size:.75rem}
+    .badge-gray{background:#eef2ff}
+    .badge-green{background:#dcfce7}
+    .badge-red{background:#fee2e2}
+    .badge-yellow{background:#fef3c7}
+    .btn{border:1px solid #e5e7eb;border-radius:.5rem;padding:.45rem .7rem}
+    .btn-primary{background:#111827;color:white;border-color:#111827}
+    .btn-danger{background:#ef4444;border-color:#ef4444;color:white}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    input,select,textarea{border:1px solid #e5e7eb;border-radius:.5rem;padding:.45rem .6rem}
+    textarea{min-height:80px}
+    .tab-active{background:white;border-bottom-color:transparent}
+  </style>
+</head>
+<body class="min-h-screen bg-gray-50">
+  <div class="max-w-7xl mx-auto p-4 md:p-8">
+    <header class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <h1 class="text-2xl font-bold">Ultimate Home Tracker (Notion‑like)</h1>
+      <div class="flex items-center gap-2">
+        <label class="relative block">
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">🔎</span>
+          <input id="q" placeholder="Search anything…" class="pl-8 w-64"/>
+        </label>
+        <button id="btnExport" class="btn">⬇️ Export</button>
+        <label class="btn cursor-pointer">⬆️ Import
+          <input id="fileImport" type="file" accept="application/json" class="hidden" />
+        </label>
+      </div>
+    </header>
+
+    <!-- Dashboard cards -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4 my-6">
+      <div class="bg-white rounded-2xl shadow p-4">
+        <h3 class="font-semibold mb-2">Upcoming maintenance</h3>
+        <ul id="dashMaint" class="space-y-2 text-sm"></ul>
+      </div>
+      <div class="bg-white rounded-2xl shadow p-4">
+        <h3 class="font-semibold mb-2">This month’s spend</h3>
+        <div id="dashSpend" class="text-3xl font-semibold">€0</div>
+        <div class="text-xs text-gray-500" id="dashSpendMeta"></div>
+      </div>
+      <div class="bg-white rounded-2xl shadow p-4">
+        <h3 class="font-semibold mb-2">Low stock / Overdue</h3>
+        <div id="dashAlerts" class="flex flex-wrap gap-2 text-sm"></div>
+      </div>
+    </section>
+
+    <!-- Tabs -->
+    <nav class="flex flex-wrap gap-2 border-b border-gray-200">
+      <button data-tab="dashboard" class="tab btn tab-active">Dashboard</button>
+      <button data-tab="rooms" class="tab btn">Rooms</button>
+      <button data-tab="maintenance" class="tab btn">Maintenance</button>
+      <button data-tab="appliances" class="tab btn">Appliances & Warranties</button>
+      <button data-tab="cleaning" class="tab btn">Cleaning</button>
+      <button data-tab="inventory" class="tab btn">Inventory</button>
+      <button data-tab="renovations" class="tab btn">Renovations</button>
+      <button data-tab="contacts" class="tab btn">Contacts</button>
+      <button data-tab="budget" class="tab btn">Budget</button>
+    </nav>
+
+    <main class="mt-4 space-y-8">
+      <!-- Dashboard content -->
+      <section data-panel="dashboard" class="bg-white rounded-2xl shadow p-4">
+        <h2 class="text-xl font-semibold mb-1">Welcome home 🏡</h2>
+        <p class="text-sm text-gray-600">Use the tabs to manage rooms, maintenance, warranties, chores, inventory, projects, contacts, and budget. Data is saved in your browser (localStorage). Export/Import JSON anytime.</p>
+      </section>
+
+      <!-- Generic builder for each table-based entity -->
+      <section data-panel="rooms" class="hidden">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-xl font-semibold">Rooms</h2>
+            <p class="text-sm text-gray-600">Your home’s spaces.</p>
+          </div>
+          <button class="btn btn-primary" data-add="rooms">+ Add</button>
+        </div>
+        <div class="bg-white rounded-2xl shadow p-2 table-wrap">
+          <table class="w-full text-sm">
+            <thead><tr class="text-left border-b"><th class="p-2">Name</th><th class="p-2">Notes</th><th class="p-2 w-28">Actions</th></tr></thead>
+            <tbody id="tbl-rooms"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section data-panel="maintenance" class="hidden">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-xl font-semibold">Maintenance</h2>
+            <p class="text-sm text-gray-600">Recurring tasks, vendors, and costs.</p>
+          </div>
+          <button class="btn btn-primary" data-add="maintenance">+ Add task</button>
+        </div>
+        <div class="bg-white rounded-2xl shadow p-2 table-wrap">
+          <table class="w-full text-sm">
+            <thead><tr class="text-left border-b">
+              <th class="p-2">Title</th><th class="p-2">Room</th><th class="p-2">Cadence</th><th class="p-2">Next</th><th class="p-2">Vendor</th><th class="p-2">Cost</th><th class="p-2">Status</th><th class="p-2 w-36">Actions</th>
+            </tr></thead>
+            <tbody id="tbl-maintenance"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section data-panel="appliances" class="hidden">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-xl font-semibold">Appliances & Warranties</h2>
+            <p class="text-sm text-gray-600">Devices, serials, and warranty end.</p>
+          </div>
+          <button class="btn btn-primary" data-add="appliances">+ Add appliance</button>
+        </div>
+        <div class="bg-white rounded-2xl shadow p-2 table-wrap">
+          <table class="w-full text-sm">
+            <thead><tr class="text-left border-b">
+              <th class="p-2">Name</th><th class="p-2">Brand</th><th class="p-2">Model</th><th class="p-2">Serial</th><th class="p-2">Room</th><th class="p-2">Purchased</th><th class="p-2">Warranty</th><th class="p-2">Notes</th><th class="p-2 w-24">Actions</th>
+            </tr></thead>
+            <tbody id="tbl-appliances"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section data-panel="cleaning" class="hidden">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-xl font-semibold">Cleaning</h2>
+            <p class="text-sm text-gray-600">Routines & household chores.</p>
+          </div>
+          <button class="btn btn-primary" data-add="cleaning">+ Add chore</button>
+        </div>
+        <div class="bg-white rounded-2xl shadow p-2 table-wrap">
+          <table class="w-full text-sm">
+            <thead><tr class="text-left border-b">
+              <th class="p-2">Task</th><th class="p-2">Room</th><th class="p-2">Cadence</th><th class="p-2">Next</th><th class="p-2">Assigned</th><th class="p-2 w-24">Actions</th>
+            </tr></thead>
+            <tbody id="tbl-cleaning"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section data-panel="inventory" class="hidden">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-xl font-semibold">Inventory</h2>
+            <p class="text-sm text-gray-600">Supplies & household items. Low ≤ 2.</p>
+          </div>
+          <button class="btn btn-primary" data-add="inventory">+ Add item</button>
+        </div>
+        <div class="bg-white rounded-2xl shadow p-2 table-wrap">
+          <table class="w-full text-sm">
+            <thead><tr class="text-left border-b">
+              <th class="p-2">Item</th><th class="p-2">Qty</th><th class="p-2">Location</th><th class="p-2">Notes</th><th class="p-2 w-40">Actions</th>
+            </tr></thead>
+            <tbody id="tbl-inventory"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section data-panel="renovations" class="hidden">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-xl font-semibold">Renovations</h2>
+            <p class="text-sm text-gray-600">Projects, budgets & timelines.</p>
+          </div>
+          <button class="btn btn-primary" data-add="renovations">+ Add project</button>
+        </div>
+        <div class="bg-white rounded-2xl shadow p-2 table-wrap">
+          <table class="w-full text-sm">
+            <thead><tr class="text-left border-b">
+              <th class="p-2">Title</th><th class="p-2">Room</th><th class="p-2">Status</th><th class="p-2">Start</th><th class="p-2">Budget</th><th class="p-2">Notes</th><th class="p-2 w-24">Actions</th>
+            </tr></thead>
+            <tbody id="tbl-renovations"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section data-panel="contacts" class="hidden">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-xl font-semibold">Contacts</h2>
+            <p class="text-sm text-gray-600">Tradespeople, services, landlord etc.</p>
+          </div>
+          <button class="btn btn-primary" data-add="contacts">+ Add contact</button>
+        </div>
+        <div class="bg-white rounded-2xl shadow p-2 table-wrap">
+          <table class="w-full text-sm">
+            <thead><tr class="text-left border-b">
+              <th class="p-2">Name</th><th class="p-2">Role</th><th class="p-2">Phone</th><th class="p-2">Email</th><th class="p-2">Notes</th><th class="p-2 w-24">Actions</th>
+            </tr></thead>
+            <tbody id="tbl-contacts"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section data-panel="budget" class="hidden">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-xl font-semibold">Budget</h2>
+            <p class="text-sm text-gray-600">Track home-related expenses.</p>
+          </div>
+          <button class="btn btn-primary" data-add="budget">+ Add expense</button>
+        </div>
+        <div class="bg-white rounded-2xl shadow p-2 table-wrap">
+          <table class="w-full text-sm">
+            <thead><tr class="text-left border-b">
+              <th class="p-2">Date</th><th class="p-2">Category</th><th class="p-2">Description</th><th class="p-2">Amount</th><th class="p-2 w-24">Actions</th>
+            </tr></thead>
+            <tbody id="tbl-budget"></tbody>
+            <tfoot><tr><td colspan="3" class="p-2 text-right font-medium">Total</td><td class="p-2 font-semibold" id="budgetTotal">€0</td><td></td></tr></tfoot>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal -->
+  <dialog id="dlg" class="rounded-xl p-0 border w-[95vw] max-w-2xl">
+    <form method="dialog">
+      <div class="p-4 border-b font-semibold" id="dlgTitle">Add</div>
+      <div class="p-4 space-y-3" id="dlgBody"></div>
+      <div class="p-3 border-t flex justify-end gap-2">
+        <button class="btn" value="cancel">Cancel</button>
+        <button id="dlgSave" class="btn btn-primary" value="default">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    // ---------- Utilities ----------
+    const STORAGE_KEY = 'home-tracker-state-v1';
+    const € = new Intl.NumberFormat(undefined, { style:'currency', currency:'EUR' });
+    const uid = () => Math.random().toString(36).slice(2,9);
+    const daysUntil = d => Math.ceil((new Date(d).getTime() - Date.now())/86400000);
+
+    // ---------- Seed data ----------
+    const seed = {
+      rooms:[{id:uid(),name:'Kitchen',notes:'North-facing, tiled'},{id:uid(),name:'Living Room',notes:'Wood floor; bright'}],
+      maintenance:[{id:uid(),title:'Boiler service',room:'Utility',cadence:'Yearly',nextDate:new Date(new Date().getFullYear(),9,1).toISOString().slice(0,10),costEstimate:120,vendor:'HeatFix GmbH',done:false},{id:uid(),title:'Smoke alarm test',room:'All',cadence:'Monthly',nextDate:new Date().toISOString().slice(0,10),costEstimate:0,vendor:'',done:false}],
+      appliances:[{id:uid(),name:'Refrigerator',brand:'Bosch',model:'KGE36',serial:'BF12345',room:'Kitchen',purchaseDate:'2023-05-10',warrantyUntil:'2026-05-10',notes:'Register warranty'},{id:uid(),name:'Washer',brand:'Miele',model:'W1',serial:'ML9988',room:'Utility',purchaseDate:'2021-09-01',warrantyUntil:'2024-09-01',notes:'Clean filter quarterly'}],
+      cleaning:[{id:uid(),task:'Vacuum & mop',room:'All',cadence:'Weekly',nextDate:new Date().toISOString().slice(0,10),assignedTo:'You'}],
+      inventory:[{id:uid(),item:'Lamp bulbs E27',quantity:6,location:'Storage',notes:'Warm white'},{id:uid(),item:'Dishwasher tabs',quantity:40,location:'Kitchen',notes:''}],
+      renovations:[{id:uid(),title:'Paint living room',room:'Living Room',status:'Planned',start:'2025-09-01',budget:300,notes:'Eggshell finish'}],
+      contacts:[{id:uid(),name:'Hausmeister Müller',role:'Caretaker',phone:'+49 151 234567',email:'hausmeister@example.com',notes:'Keys in office'},{id:uid(),name:'Elektro Knopf',role:'Electrician',phone:'+49 251 112233',email:'service@elektro-knopf.de',notes:'24/7 emergency'}],
+      budget:[{id:uid(),date:'2025-08-01',category:'Utilities',description:'Electricity bill',amount:92.4},{id:uid(),date:'2025-08-10',category:'Maintenance',description:'Boiler service (estimate)',amount:120}],
+    };
+
+    const load = () => { try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)) || seed }catch{ return seed } };
+    const save = s => localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    let state = load();
+
+    // ---------- DOM helpers ----------
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+    function h(tag, attrs={}, children=[]) {
+      const el = Object.assign(document.createElement(tag), attrs);
+      Object.entries(attrs||{}).forEach(([k,v])=>{ if(k==='class') el.setAttribute('class', v) });
+      (Array.isArray(children)?children:[children]).filter(Boolean).forEach(c=> el.append(c.nodeType?c:document.createTextNode(c)) );
+      return el;
+    }
+
+    // ---------- Rendering ----------
+    const qEl = $('#q');
+    let q = '';
+
+    function render(){
+      save(state);
+      const lc = x => (x||'').toString().toLowerCase();
+      const match = (...xs)=> xs.some(x => lc(x).includes(q));
+
+      // Dashboard: upcoming maintenance
+      const maint = [...state.maintenance].filter(m=>!m.done).sort((a,b)=>a.nextDate.localeCompare(b.nextDate)).slice(0,5);
+      const dashMaint = $('#dashMaint'); dashMaint.innerHTML='';
+      maint.forEach(m=>{
+        const due = daysUntil(m.nextDate);
+        const badge = h('span', {class:'badge '+(due<0?'badge-red':due<=7?'badge-yellow':'badge-gray')}, new Date(m.nextDate).toLocaleDateString());
+        dashMaint.append( h('li', {class:'flex justify-between'}, [h('span',{class:'pr-2 truncate'}, m.title), badge]) );
+      });
+      if(!maint.length) dashMaint.append(h('div',{class:'text-gray-500'},'No upcoming tasks 🎉'));
+
+      // Dashboard: spend
+      const now = new Date();
+      const monthSpend = state.budget.filter(b=>{const d=new Date(b.date);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()}).reduce((s,b)=>s+Number(b.amount||0),0);
+      $('#dashSpend').textContent = €.format(monthSpend);
+      $('#dashSpendMeta').textContent = `Across ${state.budget.length} entries total`;
+
+      // Dashboard: alerts (low inventory + overdue)
+      const alerts = $('#dashAlerts'); alerts.innerHTML='';
+      state.inventory.filter(i=>Number(i.quantity)<=2).forEach(i=> alerts.append(h('span',{class:'badge badge-yellow'}, `${i.item}: ${i.quantity}`)) );
+      state.maintenance.filter(m=>daysUntil(m.nextDate)<0 && !m.done).forEach(m=> alerts.append(h('span',{class:'badge badge-red'}, m.title)) );
+      if(!alerts.children.length) alerts.append(h('div',{class:'text-gray-500'},'All good 👍'));
+
+      // Rooms
+      const rowsRooms = state.rooms.filter(r=> match(r.name, r.notes));
+      fillTable('rooms', rowsRooms, (r)=>[
+        cellText(r.name), cellText(r.notes), cellActions('rooms', r.id)
+      ]);
+
+      // Maintenance
+      const rowsMaint = state.maintenance.filter(m=> match(m.title,m.room,m.cadence,m.vendor));
+      fillTable('maintenance', rowsMaint, (m)=>{
+        const due = daysUntil(m.nextDate);
+        const badge = h('span',{class:'badge '+(due<0?'badge-red':due<=7?'badge-yellow':'badge-gray')}, new Date(m.nextDate).toLocaleDateString());
+        return [cellText(m.title),cellText(m.room||'—'),cellText(m.cadence),cellNode(badge),cellText(m.vendor||'—'),cellText(€.format(m.costEstimate||0)),cellText(m.done?'Done':'Open'),cellActions('maintenance', m.id, {extra:[['Toggle',()=>updateItem('maintenance', m.id, {done:!m.done})]]})]
+      });
+
+      // Appliances
+      const rowsAp = state.appliances.filter(a=> match(a.name,a.brand,a.model,a.serial,a.room,a.notes));
+      fillTable('appliances', rowsAp, (a)=>{
+        const warr = a.warrantyUntil ? h('span',{class:'badge '+(daysUntil(a.warrantyUntil)<0?'badge-red':'badge-gray')}, a.warrantyUntil) : '—';
+        return [cellText(a.name),cellText(a.brand),cellText(a.model),cellText(a.serial),cellText(a.room),cellText(a.purchaseDate||'—'),cellNode(warr),cellText(a.notes||'—'),cellActions('appliances', a.id)]
+      });
+
+      // Cleaning
+      const rowsCl = state.cleaning.filter(c=> match(c.task,c.room,c.cadence,c.assignedTo));
+      fillTable('cleaning', rowsCl, (c)=> [cellText(c.task),cellText(c.room),cellText(c.cadence),cellText(c.nextDate),cellText(c.assignedTo||'—'),cellActions('cleaning', c.id)]);
+
+      // Inventory
+      const rowsInv = state.inventory.filter(i=> match(i.item,i.location,i.notes));
+      fillTable('inventory', rowsInv, (i)=>{
+        const badge = h('span',{class:'badge '+(Number(i.quantity)<=2?'badge-red':'badge-gray')}, i.quantity);
+        return [cellText(i.item),cellNode(badge),cellText(i.location),cellText(i.notes||'—'),cellActions('inventory', i.id, {extra:[['-1',()=>updateItem('inventory', i.id, {quantity:Math.max(0, Number(i.quantity)-1)})],['+1',()=>updateItem('inventory', i.id, {quantity:Number(i.quantity)+1})]]})]
+      });
+
+      // Renovations
+      const rowsRen = state.renovations.filter(r=> match(r.title,r.room,r.status,r.notes));
+      fillTable('renovations', rowsRen, (r)=> [cellText(r.title),cellText(r.room),cellText(r.status),cellText(r.start||'—'),cellText(€.format(r.budget||0)),cellText(r.notes||'—'),cellActions('renovations', r.id)]);
+
+      // Budget
+      const rowsBud = state.budget.filter(b=> match(b.category,b.description));
+      fillTable('budget', rowsBud, (b)=> [cellText(b.date),cellText(b.category),cellText(b.description||'—'),cellText(€.format(b.amount||0)),cellActions('budget', b.id)]);
+      const total = rowsBud.reduce((s,b)=> s + Number(b.amount||0),0);
+      $('#budgetTotal').textContent = €.format(total);
+    }
+
+    function cellText(t){ return h('td',{class:'p-2 align-top'}, t) }
+    function cellNode(node){ const td = h('td',{class:'p-2 align-top'}); td.append(node); return td }
+    function cellActions(listKey, id, opts={}){
+      const td = h('td',{class:'p-2 align-top space-x-1'});
+      (opts.extra||[]).forEach(([label,fn])=> td.append(h('button',{class:'btn',onclick:fn},label)) );
+      td.append(h('button',{class:'btn',onclick:()=>editItem(listKey,id)},'Edit'));
+      td.append(h('button',{class:'btn btn-danger',onclick:()=>removeItem(listKey,id)},'Delete'));
+      return td;
+    }
+
+    function fillTable(key, rows, mapFn){
+      const tbody = document.getElementById('tbl-'+key);
+      tbody.innerHTML='';
+      if(!rows.length){
+        const tr = h('tr',{}, h('td',{class:'p-3 text-center text-gray-500',colSpan:99},'Nothing here yet'));
+        tbody.append(tr); return;
+      }
+      rows.forEach(r=> tbody.append( h('tr',{class:'border-b'}, mapFn(r)) ) );
+    }
+
+    // ---------- CRUD ----------
+    function addItem(listKey, item){ state[listKey] = [{...item, id:uid()}, ...state[listKey]]; render(); }
+    function updateItem(listKey, id, patch){ state[listKey] = state[listKey].map(x=> x.id===id? {...x,...patch}:x ); render(); }
+    function removeItem(listKey, id){ state[listKey] = state[listKey].filter(x=> x.id!==id ); render(); }
+
+    // ---------- Dialogs (Add/Edit) ----------
+    const dlg = document.getElementById('dlg');
+    const dlgTitle = document.getElementById('dlgTitle');
+    const dlgBody = document.getElementById('dlgBody');
+    const dlgSave = document.getElementById('dlgSave');
+
+    const schemas = {
+      rooms:[['name','Name'],['notes','Notes','textarea']],
+      maintenance:[['title','Title'],['room','Room'],['cadence','Cadence'],['nextDate','Next date','date'],['costEstimate','Cost (€)','number'],['vendor','Vendor'],['done','Done','checkbox']],
+      appliances:[['name','Name'],['brand','Brand'],['model','Model'],['serial','Serial'],['room','Room'],['purchaseDate','Purchase date','date'],['warrantyUntil','Warranty until','date'],['notes','Notes','textarea']],
+      cleaning:[['task','Task'],['room','Room'],['cadence','Cadence'],['nextDate','Next date','date'],['assignedTo','Assigned to']],
+      inventory:[['item','Item'],['quantity','Quantity','number'],['location','Location'],['notes','Notes','textarea']],
+      renovations:[['title','Title'],['room','Room'],['status','Status'],['start','Start','date'],['budget','Budget (€)','number'],['notes','Notes','textarea']],
+      contacts:[['name','Name'],['role','Role'],['phone','Phone'],['email','Email'],['notes','Notes','textarea']],
+      budget:[['date','Date','date'],['category','Category'],['description','Description'],['amount','Amount (€)','number']],
+    };
+
+    function openDialog(listKey, data={}, isEdit=false){
+      dlgTitle.textContent = (isEdit? 'Edit ' : 'Add ') + listKey.slice(0,1).toUpperCase()+listKey.slice(1);
+      dlgBody.innerHTML='';
+      const fields = schemas[listKey];
+      const refs = {};
+      fields.forEach(([k,label,type])=>{
+        const wrap = h('div',{},[h('label',{class:'block text-sm font-medium mb-1'},label)]);
+        let input;
+        if(type==='textarea') input = h('textarea',{class:'w-full',value:data[k]||''});
+        else if(type==='checkbox') input = h('input',{type:'checkbox',checked:!!data[k]});
+        else input = h('input',{type:type||'text',class:'w-full',value:data[k]||''});
+        refs[k]=input; wrap.append(input); dlgBody.append(wrap);
+      });
+      dlg.showModal();
+
+      dlgSave.onclick = (ev)=>{
+        ev.preventDefault();
+        const payload = {};
+        fields.forEach(([k,_,type])=>{
+          let v = type==='checkbox'? refs[k].checked : refs[k].value;
+          if(['number'].includes(type)) v = Number(v)||0;
+          payload[k]=v;
+        });
+        if(listKey==='maintenance' && payload.nextDate) payload.nextDate = payload.nextDate; // already yyyy-mm-dd
+        if(isEdit) updateItem(listKey, data.id, payload); else addItem(listKey, payload);
+        dlg.close();
+      };
+    }
+
+    function editItem(listKey, id){
+      const row = state[listKey].find(x=>x.id===id);
+      openDialog(listKey, row, true);
+    }
+
+    // Add buttons
+    $$('[data-add]').forEach(b=> b.addEventListener('click', ()=> openDialog(b.dataset.add) ));
+
+    // Tabs
+    $$('button.tab').forEach(btn=> btn.addEventListener('click', ()=>{
+      const tab = btn.dataset.tab;
+      $$('button.tab').forEach(b=> b.classList.remove('tab-active'));
+      btn.classList.add('tab-active');
+      $$('[data-panel]').forEach(p=> p.classList.toggle('hidden', p.dataset.panel!==tab));
+    }));
+
+    // Search
+    qEl.addEventListener('input', ()=>{ q = qEl.value.trim().toLowerCase(); render(); });
+
+    // Export / Import
+    $('#btnExport').addEventListener('click', ()=>{
+      const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'home-tracker-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
+      URL.revokeObjectURL(url);
+    });
+    $('#fileImport').addEventListener('change', (e)=>{
+      const f = e.target.files?.[0]; if(!f) return;
+      const r = new FileReader(); r.onload = ()=>{ try{ state = JSON.parse(r.result); render(); }catch{ alert('Invalid JSON'); } }; r.readAsText(f);
+      e.target.value = '';
+    });
+
+    // Initial render
+    render();
+  </script>
+</body>
+</html>
